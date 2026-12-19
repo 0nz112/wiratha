@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>لوحة الأستاذ | ملزمة الوراثة</title>
+<link rel="icon" href="assets/img/icon.svg">
+<link rel="stylesheet" href="assets/css/style.css?v=3">
+<style>
+.admin{max-width:980px;margin:auto}
+.panel-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 4px}
+.qrow{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding:14px 4px}
+.qrow>div{flex:1;min-width:0}
+.qrow p{margin:3px 0;font-size:14px;color:var(--muted)}
+.qrow .ok{color:var(--ok)}
+.qrow .acts{display:flex;gap:6px;flex:none}
+.qrow .acts button{padding:7px 12px;font-size:13px}
+.bad-btn{background:var(--bad-bg);color:var(--bad)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.toolbar .search{flex:1;min-width:200px}
+.toolbar .search input{width:100%}
+.toolbar select{width:auto;margin:0}
+.steps{background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:14px;color:var(--muted)}
+.steps ol{margin:6px 0 0;padding-inline-start:20px}
+.status{font-size:13px;color:var(--muted)}
+.dirty{background:var(--soft-gold);border-radius:14px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:14px}
+.hidden{display:none!important}
+#dlg form label{margin:10px 0}
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script>
+/* لوحة الأستاذ: تعدّل ملفات data/ في مستودع GitHub مباشرة عبر واجهة GitHub البرمجية */
+'use strict'
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)]
+const main=$('#app'),dlg=$('#dlg')
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const topics=['أساسيات الوراثة وقانون الانعزال','التوزيع الحر والتضريب الثنائي','السيادة وتداخل الجينات والتوريث','فصائل الدم والأليلات المتعددة','الطفرات والكروموسومات وDNA','النسخ والترجمة والشفرة الوراثية']
+const fields={teacher:'اسم الأستاذ',bio:'نبذة عن الأستاذ',results:'نتائج الملزمة',other:'تفاصيل إضافية',press:'اسم المطبعة',pressInfo:'نبذة عن المطبعة وبيانات التواصل',youtube:'رابط يوتيوب',telegram:'رابط تليغرام',whatsapp:'رابط واتساب',instagram:'رابط إنستغرام',shareTo:'رابط واتساب لاستقبال نتائج الطلاب (مثل https://wa.me/9647XXXXXXXXX)'}
+const links=['youtube','telegram','whatsapp','instagram','shareTo']
+
+function guessRepo(){
+ const h=location.hostname
+ if(h.endsWith('.github.io')){const owner=h.split('.')[0],seg=location.pathname.split('/').filter(Boolean)[0];return {owner,repo:seg&&!seg.includes('.')?seg:h}}
+ return {owner:'',repo:''}
+}
+let repo=JSON.parse(localStorage.wirathaAdminRepo||'null')||guessRepo()
+let token=sessionStorage.wirathaToken||localStorage.wirathaToken||''
+let bank=[],bankSha='',config={},configSha='',dirty=false,tab=0
+
+function icon(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>'}
+const I={close:'M5 5L19 19M19 5L5 19',plus:'M5 12H19M12 5V19',save:'M5 3H17L21 7V21H3V3ZM7 3V9H15V3M7 21V14H17V21',out:'M15 4H20V20H15M10 8L6 12L10 16M6 12H16',search:'M17 17L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10',key:'M15 7A4 4 0 1 1 11 11L3 19V22H6V20H8V18H10L11 17',eye:'M2 12S6 5 12 5 22 12 22 12 18 19 12 19 2 12 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12'}
+function modal(t,body){dlg.innerHTML='<div class="flex"><h2>'+t+'</h2><button aria-label="إغلاق" onclick="dlg.close()">'+icon(I.close)+'</button></div>'+body;if(!dlg.open)dlg.showModal()}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('#toasts').append(t);setTimeout(()=>t.remove(),3100)}
+const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(r)}
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)))
+
+async function gh(path,opt={}){
+ const r=await fetch('https://api.github.com/repos/'+repo.owner+'/'+repo.repo+path,{...opt,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}})
+ if(!r.ok){const e=await r.json().catch(()=>({}));const m={401:'رمز الوصول غير صحيح أو انتهت صلاحيته.',403:'رمز الوصول لا يملك صلاحية الكتابة على هذا المستودع.',404:'لم يُعثر على المستودع أو الملف. تحقق من اسم الحساب والمستودع وصلاحيات الرمز.',409:'تغيّر الملف في GitHub منذ فتحه. حدّث الصفحة ثم أعد التعديل.',422:'رفض GitHub الحفظ. حدّث الصفحة ثم أعد المحاولة.'}[r.status];throw Error(m||e.message||'تعذّر الاتصال بـ GitHub')}
+ return r.json()
+}
+async function readFile(p){const f=await gh('/contents/'+p+'?ref=main&t='+Date.now());return {text:b64d(f.content),sha:f.sha}}
+async function writeFile(p,text,sha,msg){const r=await gh('/contents/'+p,{method:'PUT',body:JSON.stringify({message:msg,content:b64e(text),sha,branch:'main'})});return r.content.sha}
+
+function header(logged){
+ $('#top').innerHTML='<nav class="wrap"><a class="brand" href="./" style="text-decoration:none;display:inline-flex;align-items:center;gap:11px;font-weight:700"><img src="assets/img/icon.svg" alt=""><span>لوحة الأستاذ<small>ملزمة الوراثة</small></span></a><div class="actions">'+(logged?'<a class="tag" href="./" target="_blank" style="text-decoration:none">معاينة الموقع</a><button class="icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج" onclick="logout()">'+icon(I.out)+'</button>':'')+'</div></nav>'
+}
+
+/* ---------- الدخول ---------- */
+function login(msg=''){
+ header(false)
+ main.innerHTML='<article class="card" style="max-width:560px;margin:4vh auto"><span class="tag">'+icon(I.key)+'دخول الأستاذ</span><h2 style="margin-top:10px">لوحة إدارة الملزمة</h2><p class="muted" style="margin:6px 0 14px">الدخول برمز وصول من حسابك في GitHub. كل تعديل يُحفظ في المستودع ويظهر للطلاب خلال دقيقة تقريباً.</p>'+
+ '<div class="steps"><b>إنشاء رمز الوصول (مرة واحدة):</b><ol><li>افتح <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">صفحة إنشاء رمز في GitHub</a> وأنت مسجّل الدخول.</li><li>اكتب أي اسم، واختر مدة الصلاحية (مثلاً سنة).</li><li>في <b>Repository access</b> اختر <b>Only select repositories</b> ثم مستودع <b dir="ltr">'+esc(repo.repo||'wiratha')+'</b>.</li><li>في <b>Permissions</b> افتح <b>Repository permissions</b> واجعل <b>Contents</b> على <b>Read and write</b>.</li><li>اضغط <b>Generate token</b> وانسخ الرمز والصقه هنا. لا تشاركه مع أحد.</li></ol></div>'+
+ '<form id="lf"><label>اسم حساب GitHub<input name="owner" dir="ltr" required value="'+esc(repo.owner)+'"></label><label>اسم المستودع<input name="repo" dir="ltr" required value="'+esc(repo.repo)+'"></label><label>رمز الوصول<input name="token" type="password" dir="ltr" required autocomplete="off" placeholder="github_pat_..."></label><label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="remember" style="width:auto;margin:0"> تذكّرني على هذا الجهاز</label><button class="green wide" style="padding:13px">دخول</button><p id="lmsg" role="alert" style="color:var(--bad);margin-top:10px">'+esc(msg)+'</p></form></article>'
+ $('#lf').onsubmit=async e=>{
+  e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button');btn.disabled=true;$('#lmsg').textContent=''
+  repo={owner:f.owner.trim(),repo:f.repo.trim()};token=f.token.trim()
+  try{
+   const r=await gh('');if(!r.permissions?.push)throw Error('رمز الوصول لا يملك صلاحية الكتابة. فعّل Contents: Read and write.')
+   localStorage.wirathaAdminRepo=JSON.stringify(repo);(f.remember?localStorage:sessionStorage).wirathaToken=token
+   await load()
+  }catch(err){token='';$('#lmsg').textContent=err.message}finally{btn.disabled=false}
+ }
+}
+function logout(){if(dirty&&!confirm('لديك تعديلات غير منشورة. الخروج سيحذفها. متابعة؟'))return;delete localStorage.wirathaToken;delete sessionStorage.wirathaToken;token='';dirty=false;login()}
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
+
+/* ---------- تحميل البيانات ---------- */
+async function load(){
+ main.innerHTML='<article class="card">جارٍ تحميل البيانات من GitHub…</article>'
+ const [b,c]=await Promise.all([readFile('data/bank.json'),readFile('data/config.json')])
+ bank=JSON.parse(b.text);bankSha=b.sha;config=JSON.parse(c.text);configSha=c.sha;dirty=false
+ panel()
+}
+
+/* ---------- اللوحة ---------- */
+function panel(){
+ header(true)
+ main.innerHTML='<div class="admin"><article class="card"><div class="head"><h2>لوحة الأستاذ</h2><span class="status" dir="ltr">'+esc(repo.owner+'/'+repo.repo)+'</span></div><div class="panel-tabs">'+['بنك الأسئلة ('+bank.length+')','معلومات الأستاذ','نتائج الطلاب'].map((t,i)=>'<button class="'+(tab===i?'green':'light')+'" onclick="tab='+i+';panel()">'+t+'</button>').join('')+'</div><div id="body"></div></article></div>'
+ ;[questions,about,results][tab]()
+}
+
+function questions(){
+ const per=topics.map((_,i)=>bank.filter(q=>q[0]===i).length)
+ $('#body').innerHTML='<div id="dirtybar" class="dirty '+(dirty?'':'hidden')+'"><span>لديك تعديلات على الأسئلة لم تُنشر بعد.</span><button class="green" onclick="publishBank()">'+icon(I.save)+'حفظ ونشر</button></div><div class="toolbar"><label class="search">'+icon(I.search)+'<input id="find" type="search" placeholder="ابحث في الأسئلة"></label><select id="tf"><option value="-1">كل المحاور</option>'+topics.map((t,i)=>'<option value="'+i+'">'+t+' ('+per[i]+')</option>').join('')+'</select><button class="green" onclick="editQ(-1)">'+icon(I.plus)+'سؤال جديد</button></div><div id="qlist"></div>'
+ const render=()=>{
+  const q=$('#find').value.trim().toLowerCase(),t=+$('#tf').value
+  const rows=bank.map((x,i)=>[x,i]).filter(([x])=>(t<0||x[0]===t)&&(!q||(x[1]+' '+x[2].join(' ')+' '+x[3]).toLowerCase().includes(q)))
+  $('#qlist').innerHTML='<p class="status" style="margin-top:10px">'+rows.length+' سؤالاً</p>'+rows.slice(0,200).map(([x,i])=>'<div class="qrow"><div><b>'+(i+1)+'. '+esc(x[1])+'</b><p class="ok">✓ '+esc(x[2][0])+'</p><p>✗ '+esc(x[2][1])+' • ✗ '+esc(x[2][2])+'</p><p>'+topics[x[0]]+'</p></div><div class="acts"><button class="light" onclick="editQ('+i+')">تعديل</button><button class="bad-btn" onclick="delQ('+i+')">حذف</button></div></div>').join('')+(rows.length>200?'<p class="status">اكتب في البحث لعرض باقي الأسئلة.</p>':'')
+ }
+ $('#find').oninput=render;$('#tf').onchange=render;render()
+}
+function markDirty(){dirty=true;$('#dirtybar')?.classList.remove('hidden')}
+function editQ(i){
+ const x=bank[i]||[0,'',['','',''],'']
+ modal(i<0?'سؤال جديد':'تعديل السؤال '+(i+1),'<form id="qf"><label>المحور<select name="t">'+topics.map((t,k)=>'<option value="'+k+'" '+(k===x[0]?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label>نص السؤال<textarea name="q" rows="2" required maxlength="600">'+esc(x[1])+'</textarea></label><label>الإجابة الصحيحة<input name="a" required maxlength="600" value="'+esc(x[2][0])+'"></label><label>خيار خاطئ<input name="b" required maxlength="600" value="'+esc(x[2][1])+'"></label><label>خيار خاطئ آخر<input name="c" required maxlength="600" value="'+esc(x[2][2])+'"></label><label>الشرح<textarea name="w" rows="2" maxlength="600">'+esc(x[3])+'</textarea></label><p style="font-size:13px">يُخلط ترتيب الخيارات تلقائياً عند عرضها للطالب.</p><button class="green wide">حفظ السؤال</button></form>')
+ $('#qf').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),o=[f.a,f.b,f.c].map(s=>s.trim())
+  if(new Set(o).size<3)return toast('يجب أن تكون الخيارات الثلاثة مختلفة')
+  const v=[+f.t,f.q.trim(),o,f.w.trim()];if(i<0)bank.push(v);else bank[i]=v
+  dlg.close();markDirty();questions();toast('حُفظ السؤال مؤقتاً — اضغط «حفظ ونشر»')}
+}
+function delQ(i){modal('حذف السؤال','<p>'+esc(bank[i][1])+'</p><button class="wide" style="background:var(--bad);color:#fff" onclick="bank.splice('+i+',1);dlg.close();markDirty();questions()">حذف</button>')}
+async function publishBank(){
+ const btn=$('#dirtybar button');btn.disabled=true
+ try{
+  for(const t of topics.keys())if(bank.filter(q=>q[0]===t).length<10)if(!confirm('المحور «'+topics[t]+'» فيه أقل من ١٠ أسئلة ولن يمكن امتحان الطلاب فيه. متابعة؟'))return
+  const text='[\n'+bank.map(q=>JSON.stringify(q)).join(',\n')+'\n]\n'
+  bankSha=await writeFile('data/bank.json',text,bankSha,'تحديث بنك الأسئلة من لوحة الأستاذ ('+bank.length+' سؤالاً)')
+  dirty=false;panel();modal('تم النشر','<p>حُفظت الأسئلة في GitHub. تظهر للطلاب خلال دقيقة أو دقيقتين.</p>')
+ }catch(e){modal('تعذّر الحفظ','<p>'+esc(e.message)+'</p>')}finally{if(btn.isConnected)btn.disabled=false}
+}
+
+function about(){
+ $('#body').innerHTML='<form id="af">'+Object.entries(fields).map(([k,v])=>'<label>'+v+(links.includes(k)?'<input type="url" dir="ltr" name="'+k+'" placeholder="https://" value="'+esc(config[k])+'">':'<textarea name="'+k+'" rows="'+(['bio','results','other','pressInfo'].includes(k)?3:1)+'" maxlength="1000">'+esc(config[k])+'</textarea>')+'</label>').join('')+'<button class="green wide" style="padding:13px">'+icon(I.save)+'حفظ ونشر</button></form>'
+ $('#af').onsubmit=async e=>{
+  e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('button')
+  for(const k of links)if(f[k]&&!/^https:\/\/\S+$/.test(f[k].trim()))return toast(fields[k]+' يجب أن يبدأ بـ https://')
+  btn.disabled=true
+  try{const next={...config};for(const k in fields)next[k]=f[k].trim()
+   configSha=await writeFile('data/config.json',JSON.stringify(next,null,2)+'\n',configSha,'تحديث معلومات الأستاذ من لوحة الأستاذ');config=next
+   modal('تم النشر','<p>حُفظت المعلومات في GitHub وتظهر في صفحة «حول» خلال دقيقة أو دقيقتين.</p>')
+  }catch(err){modal('تعذّر الحفظ','<p>'+esc(err.message)+'</p>')}finally{btn.disabled=false}
+ }
+}
+
+function results(){
+ $('#body').innerHTML='<div class="steps" style="margin-top:14px"><b>كيف تصلك نتائج الطلاب؟</b><p style="margin-top:6px">الموقع على GitHub Pages لا يملك خادماً، لذلك تبقى نتائج كل طالب على جهازه. بعد كل امتحان يضغط الطالب «مشاركة النتيجة» فتصلك رسالة فيها اسمه ورمزه ودرجته ووقت الامتحان.</p><p>لتصلك النتائج على واتساب مباشرة، اكتب رقمك في حقل «رابط واتساب لاستقبال نتائج الطلاب» في تبويب «معلومات الأستاذ» بالشكل <span dir="ltr">https://wa.me/9647XXXXXXXXX</span> (بدون صفر البداية وبدون +).</p><p>الحالي: <b dir="ltr">'+esc(config.shareTo||'غير مضبوط — يشارك الطالب النتيجة يدوياً')+'</b></p></div>'
+}
+
+if(token&&repo.owner)load().catch(e=>{delete localStorage.wirathaToken;delete sessionStorage.wirathaToken;token='';login(e.message)});else login()
+</script>
+</body>
+</html>
